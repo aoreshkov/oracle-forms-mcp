@@ -33,6 +33,10 @@ and `--prefetch` and `--prefetch-all` cannot be combined. Exit status 0 is succe
 in which a module failed, 2 a command-line mistake, and 70 an unexpected failure, whose stack trace
 precedes it on stderr.
 
+Both transports serve MCP revisions 2025-11-25 and 2026-07-28 at once, on the same endpoint (`/mcp`
+over HTTP, the one stdin/stdout pair over stdio), so there is nothing to choose on the server. The
+client picks the revision. In Claude Code, `MCP_PROTOCOL_NEGOTIATION=legacy` keeps it on 2025-11-25.
+
 Both allowlists add to localhost rather than replace it, and the two are checked separately:
 allowing a host does not allow an origin. A browser-based client opened from anywhere but
 localhost needs its origin passed with `--allowed-origin`, or it gets `403`. Clients that are not

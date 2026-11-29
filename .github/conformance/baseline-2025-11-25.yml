@@ -1,0 +1,39 @@
+# Expected failures of `conformance server --requirements 2025-11-25` against this server's /mcp,
+# served by the MCP Kotlin SDK's own Streamable HTTP route, on the same endpoint as the 2026-07-28
+# bridge. This run proves the bridge leaves 2025-11-25 traffic alone.
+#
+# A failing scenario that is not listed here fails CI, and so does a listed one that starts passing.
+server:
+  # Call a fixture tool the suite expects (test_image_content, test_audio_content,
+  # test_embedded_resource, test_multiple_content_types, test_tool_with_logging,
+  # test_tool_with_progress, test_sampling, test_elicitation, and the two SEP elicitation tools).
+  - tools-call-image
+  - tools-call-audio
+  - tools-call-embedded-resource
+  - tools-call-mixed-content
+  - tools-call-with-logging
+  - tools-call-with-progress
+  - tools-call-sampling
+  - tools-call-elicitation
+  - elicitation-sep1034-defaults
+  - elicitation-sep1330-enums
+
+  # Read the suite's test:// resources and templates.
+  - resources-read-text
+  - resources-read-binary
+  - resources-templates-read
+
+  # The server declares resources.subscribe = false: its resources change only by being added.
+  - resources-subscribe
+  - resources-unsubscribe
+
+  # Get the suite's test_* prompts.
+  - prompts-get-simple
+  - prompts-get-with-args
+  - prompts-get-embedded-resource
+  - prompts-get-with-image
+
+  # The server offers no argument completion.
+  - completion-complete
+
+# Run but never scored, so not listed: json-schema-2020-12 (pending), which calls a fixture tool.

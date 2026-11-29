@@ -7,7 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **MCP 2026-07-28, beside 2025-11-25, on the same endpoints.** The stdio and HTTP transports now
+  serve both protocol revisions at once, through [kt-mcpx](https://github.com/aoreshkov/kt-mcpx)
+  0.2.0 on top of the MCP Kotlin SDK. The client picks the revision, and the tools, resources and
+  prompt are the same in both. A 2026-07-28 client:
+  - gets `fetch_module` progress on its request's own stream;
+  - hears a newly fetched module's `resources/list_changed` on `subscriptions/listen`;
+  - gets caching hints: one hour for the lists that are fixed while the server runs, none for
+    `resources/list` and `resources/read`, all private.
+
+  Claude Code's `MCP_PROTOCOL_NEGOTIATION=legacy` keeps a client on 2025-11-25.
+
 ### Changed
+- **2026-07-28 clients get no forwarded log messages.** That revision deprecates logging and allows a
+  log message only on the request that asked for one, and the server's own log lines belong to no
+  request. They still go to stderr, and as `notifications/message` to 2025-11-25 clients.
+- **stdio answers a malformed line instead of dropping it.** A line that is not JSON gets -32700, and
+  JSON that is not a JSON-RPC message gets -32600. A line longer than 4 MiB is refused without being
+  read into memory.
+- Ktor 3.6.2 and kotlinx-serialization 1.13.0.
 - **The README's long reference sections moved to a new `guide/` directory.** Installing for other
   MCP clients, configuration, converters, the cache layout and how to read tool results each have a
   page of their own, linked from the README.

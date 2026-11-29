@@ -6,6 +6,8 @@ plugins {
 dependencies {
     implementation(project(":core"))
     implementation(libs.mcp.kotlin.sdk)
+    implementation(libs.kt.mcpx.ktor)
+    implementation(libs.kt.mcpx.stdio)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.server.core)
@@ -20,6 +22,8 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.cli.kit.testing)
+    testImplementation(libs.kt.mcpx.testing)
+    testImplementation(libs.ktor.client.cio)
 }
 
 // Classpath fixtures under /fixtures/** come from the canonical demo dir at the repo root; the

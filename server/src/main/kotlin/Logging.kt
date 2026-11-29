@@ -1,10 +1,13 @@
 package app.oreshkov.oracleformsmcp.server
 
+import app.oreshkov.ktmcpx.isKtMcpxSession
 import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Severity
 import io.github.oshai.kotlinlogging.KotlinLoggingConfiguration
 import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.modelcontextprotocol.kotlin.sdk.server.ServerSession
+import kotlin.coroutines.cancellation.CancellationException
 import io.modelcontextprotocol.kotlin.sdk.types.LoggingLevel
 import io.modelcontextprotocol.kotlin.sdk.types.LoggingMessageNotification
 import io.modelcontextprotocol.kotlin.sdk.types.LoggingMessageNotificationParams
@@ -41,11 +44,15 @@ private object Slf4jLogWriter : LogWriter() {
 }
 
 /**
- * Mirrors the app's Kermit logs to every connected MCP client as `notifications/message`
+ * Mirrors the app's Kermit logs to every connected 2025-11-25 client as `notifications/message`
  * (the `logging` capability) — on stdio, clients often discard stderr, so this is the only
- * log channel a client reliably sees. `Info`+ is forwarded; the SDK then applies the
+ * log channel such a client reliably sees. `Info`+ is forwarded; the SDK then applies the
  * per-session `logging/setLevel` filter. Only the app logs through Kermit (the SDK logs via
  * kotlin-logging straight to SLF4J), so the forwarder cannot feed back into itself.
+ *
+ * A 2026-07-28 client gets none of this: that revision deprecates logging, removes
+ * `logging/setLevel`, and allows a log message only on the stream of the request that asked for it,
+ * which a server-wide log line never is. See [forwardToLegacySessions].
  *
  * [log] must never block a caller: records go through a bounded drop-oldest channel and a
  * single drainer coroutine on [scope]; sends to mid-handshake or closing sessions are ignored.
@@ -57,12 +64,31 @@ fun attachMcpLogForwarder(server: Server, scope: CoroutineScope) {
     )
     scope.launch {
         for (notification in channel) {
-            server.sessions.values.forEach { session ->
-                runCatching { session.sendLoggingMessage(notification) }
-            }
+            forwardToLegacySessions(server.sessions.values, notification)
         }
     }
     Logger.addLogWriter(McpLogWriter(channel))
+}
+
+/**
+ * Sends [notification] to each of [sessions] that a 2025-11-25 client holds.
+ *
+ * kt-mcpx's sessions are skipped: one exists per 2026-07-28 request while it runs, plus one while a
+ * `subscriptions/listen` stream is open, and the bridge would drop these sends anyway. A failure is
+ * caught per session, because any session can close between the snapshot and the send, but
+ * cancellation is rethrown so the drainer stops with its scope.
+ */
+internal suspend fun forwardToLegacySessions(sessions: Collection<ServerSession>, notification: LoggingMessageNotification) {
+    for (session in sessions) {
+        if (session.isKtMcpxSession) continue
+        try {
+            session.sendLoggingMessage(notification)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") _: Exception) {
+            // Mid-handshake or closed meanwhile: that session simply misses this line.
+        }
+    }
 }
 
 private const val FORWARDER_BUFFER = 256

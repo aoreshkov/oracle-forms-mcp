@@ -581,7 +581,7 @@ private fun startServer(options: CliOptions, context: CommandContext): Int {
  * `ToolErrorTally` summary is logged even when the process is stopped rather than hung up on.
  */
 private fun serveStdio(config: ServerConfig, context: CommandContext): Int = runBlocking {
-    val server = launch { McpServerFactory.create(config).use { runStdioServer(it.server) } }
+    val server = launch { McpServerFactory.create(config).use { runStdioServer(it.server, it.bridge) } }
     context.onInterrupt {
         server.cancel()
         runBlocking { withTimeoutOrNull(STDIO_STOP_TIMEOUT) { server.join() } }
@@ -595,6 +595,7 @@ private fun serveHttp(config: ServerConfig, options: CliOptions, address: InetAd
         McpServerFactory.create(config).use { handle ->
             runHttpServer(
                 server = handle.server,
+                bridge = handle.bridge,
                 address = address,
                 port = options.port,
                 allowedHosts = options.allowedHosts,

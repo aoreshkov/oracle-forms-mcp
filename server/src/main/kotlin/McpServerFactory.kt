@@ -36,6 +36,8 @@ import app.oreshkov.oracleformsmcp.server.tools.registerSearchAnnotationsTool
 import app.oreshkov.oracleformsmcp.server.tools.registerSearchModulesTool
 import app.oreshkov.oracleformsmcp.server.tools.registerSearchSourceTool
 import app.oreshkov.oracleformsmcp.server.tools.refuseTools
+import app.oreshkov.ktmcpx.CacheableMethod
+import app.oreshkov.ktmcpx.ModernBridge
 import co.touchlab.kermit.Logger
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
@@ -45,6 +47,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import java.io.Closeable
 import java.nio.file.Path
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -155,11 +158,13 @@ data class ServerConfig(
 )
 
 /**
- * A configured MCP [server] plus the core collaborators it was built from. The [service] and
+ * A configured MCP [server] plus the core collaborators it was built from. [bridge] serves the
+ * 2026-07-28 revision for both transports, so they share one configuration. The [service] and
  * [cache] are exposed for embedders and tests; [close] stops the log forwarder.
  */
 class McpServerHandle(
     val server: Server,
+    val bridge: ModernBridge,
     val service: FormsService,
     val cache: ModuleCache,
     val annotationStore: AnnotationStore,
@@ -254,12 +259,40 @@ object McpServerFactory {
 
         return McpServerHandle(
             server = server,
+            bridge = modernBridge(server),
             service = service,
             cache = cache,
             annotationStore = annotationStore,
             logForwarderScope = logForwarderScope,
         )
     }
+}
+
+/** How long a modern client may reuse a list that is fixed for the life of the process. */
+internal val FIXED_LIST_TTL: Duration = 1.hours
+
+/**
+ * The [ModernBridge] that serves MCP 2026-07-28 for [server], with a caching hint per method chosen by
+ * what that result contains. Every hint is private: the content depends on the operator's forms
+ * directory.
+ *
+ * - `server/discover`, `tools/list`, `prompts/list`, `resources/templates/list`: [FIXED_LIST_TTL].
+ *   All are registered once at startup (instructions depend on `forms_dir`, but changing it needs a
+ *   restart). An hour, not a day: the plugin and the `.mcpb` update the server in place, and the TTL
+ *   bounds how long a client keeps the old tool list.
+ * - `resources/list`: zero. It grows with every `fetch_module`; a client on `subscriptions/listen`
+ *   hears `list_changed`, but one that doesn't has only the TTL to go by.
+ * - `resources/read`: zero. Index and annotation resources change with every re-fetch and write.
+ *
+ * The bridge's own concurrency caps (1,000 requests, 100 listen streams) stay at their defaults.
+ */
+internal fun modernBridge(server: Server): ModernBridge = ModernBridge(server) {
+    cache(CacheableMethod.ServerDiscover, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.ToolsList, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.PromptsList, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.ResourcesTemplatesList, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.ResourcesList, ttl = Duration.ZERO)
+    cache(CacheableMethod.ResourcesRead, ttl = Duration.ZERO)
 }
 
 /**

@@ -52,6 +52,76 @@ jobs:
             **/build/test-results/
           retention-days: 7
 
+  # The official MCP conformance suite against the real server over HTTP, both protocol revisions on
+  # the one /mcp endpoint: kt-mcpx's bridge for 2026-07-28, the SDK's route for 2025-11-25. The
+  # suite's scenarios mostly call its own `test_*` fixtures, which this server does not register;
+  # each expected failure is listed with its reason in .github/conformance/baseline-<revision>.yml.
+  conformance:
+    name: MCP conformance (both revisions, one endpoint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Build the server distribution
+        run: ./gradlew :server:installDist
+
+      # Pinned by package-lock.json and installed without lifecycle scripts, rather than a floating
+      # `npx`. ubuntu-latest ships Node, so no setup-node step is needed.
+      - name: Install the conformance suite
+        run: npm ci --prefix .github/conformance --ignore-scripts --no-audit --no-fund
+
+      - name: Start the server on sample-forms
+        run: |
+          server/build/install/server/bin/server --forms-dir sample-forms --cache-dir "$RUNNER_TEMP/cache" \
+            --transport http --port 3000 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -s -o /dev/null http://127.0.0.1:3000/mcp && exit 0
+            sleep 1
+          done
+          echo "the server did not start listening"; cat "$RUNNER_TEMP/server.log"; exit 1
+
+      # Each run fails on a new failure and on a baseline entry that now passes, so the baselines
+      # cannot go stale.
+      - name: 2026-07-28 (kt-mcpx's bridge)
+        run: >
+          .github/conformance/node_modules/.bin/conformance server
+          --url http://127.0.0.1:3000/mcp
+          --requirements 2026-07-28
+          --expected-failures .github/conformance/baseline-2026-07-28.yml
+          --output-dir "$RUNNER_TEMP/conformance/2026-07-28"
+
+      - name: 2025-11-25 (the SDK's route)
+        if: success() || failure()
+        run: >
+          .github/conformance/node_modules/.bin/conformance server
+          --url http://127.0.0.1:3000/mcp
+          --requirements 2025-11-25
+          --expected-failures .github/conformance/baseline-2025-11-25.yml
+          --output-dir "$RUNNER_TEMP/conformance/2025-11-25"
+
+      - name: Upload conformance results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-results
+          path: |
+            ${{ runner.temp }}/conformance/
+            ${{ runner.temp }}/server.log
+          retention-days: 7
+
   claude-code-plugin:
     name: Claude Code plugin
     runs-on: ubuntu-latest

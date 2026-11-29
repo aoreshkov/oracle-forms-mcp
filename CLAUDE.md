@@ -15,7 +15,9 @@ touched: `core.md`, `server.md`, `conversion.md`, `plugin.md`, `distribution.md`
   implementations, with converters in `convert/` and parsers in `parse/`.
 - `server/` — JVM MCP app. `FormsService` is the single logic layer; tool files in `tools/` are
   declarative adapters (parse args → service call → `toolResult(dto)`). Transports in `transport/`,
-  resources and prompts in their packages, composition root `McpServerFactory`.
+  resources and prompts in their packages, composition root `McpServerFactory`. `transport/` serves
+  MCP 2026-07-28 through kt-mcpx (`dualEra` / `serveDualEraStdio`) beside the SDK's 2025-11-25
+  transports; remove kt-mcpx when the SDK serves both revisions.
 - `build-logic/` — convention plugins `kmp-library` (toolchain 25, explicitApi, kover, KGP ABI
   validation) and `jvm-application`.
 - `plugins/oracle-forms/` + `.claude-plugin/marketplace.json` — the Claude Code plugin channel,
@@ -36,6 +38,8 @@ touched: `core.md`, `server.md`, `conversion.md`, `plugin.md`, `distribution.md`
 - **Exactly two files carry the version by hand:** `gradle.properties` and `server.json`.
 - **Tool handlers run concurrently.** Anything reachable from a tool must be safe for that. Lock
   order is always per-module fetch lock → `sharedOutputLock`, never the reverse.
+- **Anything that iterates `server.sessions` skips kt-mcpx sessions** (`isKtMcpxSession`) **and
+  catches failures per session**, rethrowing `CancellationException`.
 
 ## Gotchas
 

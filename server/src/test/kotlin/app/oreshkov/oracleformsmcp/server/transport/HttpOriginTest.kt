@@ -1,5 +1,6 @@
 package app.oreshkov.oracleformsmcp.server.transport
 
+import app.oreshkov.ktmcpx.testing.ModernTestClient
 import io.ktor.server.engine.EmbeddedServer
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
@@ -88,6 +89,33 @@ class HttpOriginTest {
     fun `a request with no Origin is admitted`() {
         running(httpEngine(mcpServer(), port = 0, allowedHosts = listOf("forms.example"))) { port ->
             assertEquals(200, initializeStatus(port, origin = null))
+        }
+    }
+
+    /**
+     * 2026-07-28 requests go to kt-mcpx's route, which has no check of its own: it relies on sharing
+     * `/mcp` with the SDK's route, whose check sits on the path node. Both allow-list shapes count,
+     * since [allowLists] hands the SDK `null` in one and full lists in the other.
+     */
+    @Test
+    fun `modern requests get the same Host and Origin check under both allow-list shapes`() {
+        listOf(emptyList(), listOf("forms.example")).forEach { extraHosts ->
+            running(httpEngine(mcpServer(), port = 0, allowedHosts = extraHosts)) { port ->
+                assertEquals(200, discoverStatus(port, host = "127.0.0.1:$port"), "extra hosts $extraHosts")
+                assertEquals(403, discoverStatus(port, host = "127.0.0.1:$port", origin = "http://evil.example"), "extra hosts $extraHosts")
+                assertEquals(403, discoverStatus(port, host = "evil.example"), "extra hosts $extraHosts")
+            }
+        }
+    }
+
+    /** The status of a modern `server/discover` sent with [host], and [origin] when given. */
+    private fun discoverStatus(port: Int, host: String, origin: String? = null): Int = runBlocking {
+        cioClient().use { http ->
+            val headers = buildMap {
+                put("Host", host)
+                if (origin != null) put("Origin", origin)
+            }
+            ModernTestClient(http, "http://127.0.0.1:$port/mcp", extraHeaders = headers).send("server/discover").status
         }
     }
 }

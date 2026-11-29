@@ -1,11 +1,16 @@
 package app.oreshkov.oracleformsmcp.server.transport
 
+import app.oreshkov.ktmcpx.ModernBridge
+import app.oreshkov.ktmcpx.ktor.DEFAULT_MAX_REQUEST_BODY_SIZE
+import app.oreshkov.ktmcpx.ktor.dualEra
+import app.oreshkov.oracleformsmcp.server.modernBridge
 import co.touchlab.kermit.Logger
 import io.ktor.server.application.ApplicationStarted
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.addShutdownHook
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.routing.routing
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
 import java.net.Inet6Address
@@ -17,6 +22,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * Where the HTTP transport listens unless told otherwise: loopback only, per the MCP guidance for
@@ -88,6 +94,8 @@ internal fun EmbeddedServer<*, *>.stopGracefully() {
 
 /**
  * Runs [server] over the MCP Streamable HTTP transport on [address]:[port] and blocks until shutdown.
+ * Both protocol revisions are served on the one `/mcp` endpoint: 2025-11-25 by the SDK, 2026-07-28
+ * through [bridge] (see [httpEngine]).
  *
  * [address] is resolved once, by [bindAddress], and bound as its literal, so the loopback decision,
  * the bind and the log all describe the same address — a name the engine resolved again could differ.
@@ -110,6 +118,8 @@ internal fun EmbeddedServer<*, *>.stopGracefully() {
  * spec revision 2026-07-28 removes stream resumability (`Last-Event-ID`) from Streamable HTTP,
  * so adopting it now would buy a feature on its way out.
  *
+ * The rest of this paragraph is about 2025-11-25 clients; a 2026-07-28 client has no session, and
+ * hears `list_changed` on a `subscriptions/listen` stream instead of a session's GET.
  * Sessions are stateful and **expire** ([SESSION_IDLE_TIMEOUT], at most [MAX_SESSIONS] open). A
  * session is idle only while none of its POST/DELETE requests is in flight, so a `fetch_module`
  * conversion that holds its call for the whole `--conversion-timeout` is never expired mid-call.
@@ -126,6 +136,7 @@ internal fun EmbeddedServer<*, *>.stopGracefully() {
  */
 fun runHttpServer(
     server: Server,
+    bridge: ModernBridge,
     port: Int,
     address: InetAddress = bindAddress(DEFAULT_HTTP_HOST),
     allowedHosts: List<String> = emptyList(),
@@ -134,7 +145,7 @@ fun runHttpServer(
     val log = Logger.withTag("HttpTransport")
     if (allowedHosts.isNotEmpty()) log.i { "Additionally accepting Host: $allowedHosts" }
     if (allowedOrigins.isNotEmpty()) log.i { "Additionally accepting Origin: $allowedOrigins" }
-    val engine = httpEngine(server, port, address.hostAddress, allowedHosts, allowedOrigins)
+    val engine = httpEngine(server, port, address.hostAddress, allowedHosts, allowedOrigins, bridge = bridge)
     // The port is only known once it is bound (it may be 0), so everything that names the listener
     // is logged from what the engine resolved — after the bind, never before it. Ktor's own
     // "Responding at" line is read the same way, off the application's scope.
@@ -149,6 +160,9 @@ fun runHttpServer(
     }
     engine.addShutdownHook {
         log.i { "Shutting down: draining in-flight calls for up to $SHUTDOWN_GRACE" }
+        // Ends open subscriptions/listen streams with their final result first. They never finish
+        // on their own, so the engine would otherwise hold them for the whole grace and then cut them.
+        runBlocking { bridge.close() }
         engine.stopGracefully()
     }
     engine.start(wait = true)
@@ -157,8 +171,16 @@ fun runHttpServer(
 /**
  * The engine [runHttpServer] runs, extracted so the address it listens on can be tested.
  *
+ * Both protocol revisions share [MCP_PATH]. The SDK's route serves 2025-11-25 (`initialize`,
+ * sessions, GET and DELETE); [dualEra] takes only 2026-07-28 POSTs, chosen by their headers, and
+ * hands them to [bridge]. Being on the same path is what puts modern requests behind the SDK's
+ * Host/Origin check, which it installs on the shared `route(path)` node. Modern requests have no
+ * session, so the expiry and ceiling below apply to legacy clients only; the bridge has its own caps.
+ * Both cap a request body at 4 MiB.
+ *
  * [sessionIdleTimeout] and [maxSessions] exist only so `HttpSessionLifecycleTest` can shrink them;
- * there is deliberately no command-line option for either.
+ * there is deliberately no command-line option for either. [bridge] defaults to the production one
+ * so tests that pass only a server still serve both revisions.
  */
 internal fun httpEngine(
     server: Server,
@@ -168,9 +190,11 @@ internal fun httpEngine(
     allowedOrigins: List<String> = emptyList(),
     sessionIdleTimeout: Duration = SESSION_IDLE_TIMEOUT,
     maxSessions: Int = MAX_SESSIONS,
+    bridge: ModernBridge = modernBridge(server),
 ): EmbeddedServer<*, *> = embeddedServer(CIO, port = port, host = host) {
     val allow = allowLists(allowedHosts, allowedOrigins)
     mcpStreamableHttp(
+        path = MCP_PATH,
         allowedHosts = allow.hosts,
         allowedOrigins = allow.origins,
         // A conversion can hold the stream open for --conversion-timeout (120 s by default)
@@ -181,7 +205,13 @@ internal fun httpEngine(
         sessionIdleTimeout = sessionIdleTimeout,
         maxSessions = maxSessions,
     ) { server }
+    routing {
+        dualEra(MCP_PATH, maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE) { bridge }
+    }
 }
+
+/** The one endpoint both protocol revisions are served on. */
+internal const val MCP_PATH: String = "/mcp"
 
 /** The Host and Origin allowlists handed to the SDK; `null` leaves that one at the SDK's default. */
 internal data class AllowLists(val hosts: List<String>?, val origins: List<String>?)

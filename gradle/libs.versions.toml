@@ -7,9 +7,14 @@ kover = "0.9.11"
 
 # Third-party
 mcp-kotlin-sdk = "0.16.0"
-ktor = "3.6.0"
+# Serves MCP 2026-07-28 beside the SDK's legacy transports. Each kt-mcpx minor is built against exactly
+# one SDK minor (0.2 ↔ 0.16), so the two move together — Renovate groups them. 0.2.0 is built with
+# Kotlin 2.4.21, like cli-kit below, and pulls in Ktor 3.6.1 and kotlinx-serialization 1.13.0, which
+# the pins here are kept at or above so the build states what it runs.
+kt-mcpx = "0.2.0"
+ktor = "3.6.2"
 kotlinx-coroutines = "1.11.0"
-kotlinx-serialization = "1.11.0"
+kotlinx-serialization = "1.13.0"
 kermit = "2.2.0"
 slf4j = "2.0.20"
 kotlin-logging = "8.0.4"       # matches the MCP SDK's transitive facade; needed to silence its stdout banner
@@ -28,6 +33,9 @@ kover-gradle-plugin = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", ve
 
 # MCP (server-only artifact — the SDK is modular since 0.9.x)
 mcp-kotlin-sdk = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcp-kotlin-sdk" }
+kt-mcpx-ktor = { module = "app.oreshkov.ktmcpx:kt-mcpx-ktor", version.ref = "kt-mcpx" }
+kt-mcpx-stdio = { module = "app.oreshkov.ktmcpx:kt-mcpx-stdio", version.ref = "kt-mcpx" }
+kt-mcpx-testing = { module = "app.oreshkov.ktmcpx:kt-mcpx-testing", version.ref = "kt-mcpx" }
 
 # Ktor (server-side only — this project fetches nothing over the network)
 #
@@ -62,6 +70,8 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 # Test
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+# The engine under kt-mcpx-testing's HTTP client, for the 2026-07-28 contract tests only.
+ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 
 [bundles]
 
