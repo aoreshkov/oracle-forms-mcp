@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-29
+
 ### Added
 - **MCP 2026-07-28, beside 2025-11-25, on the same endpoints.** The stdio and HTTP transports now
   serve both protocol revisions at once, through [kt-mcpx](https://github.com/aoreshkov/kt-mcpx)
@@ -30,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The README's long reference sections moved to a new `guide/` directory.** Installing for other
   MCP clients, configuration, converters, the cache layout and how to read tool results each have a
   page of their own, linked from the README.
+- **A support page and fuller contributor rules.** `SUPPORT.md` says where to ask for help, and
+  `CONTRIBUTING.md` covers the steps a change can need beyond the build.
+
+### Fixed
+- **README corrections.** STALE is defined with both of its reasons, `SOURCE_CHANGED` and
+  `INDEX_OUTDATED`, and the plugin is documented as exposing `--compile-command` as well.
 
 ## [0.20.0] - 2026-11-07
 
@@ -943,7 +951,8 @@ This release changes the Claude Code plugin. The server's code is the same as in
   `get_object_xml`.
 - Per-module index resources, `oracleforms://{module}/index` template, `explain_module` prompt.
 
-[Unreleased]: https://github.com/aoreshkov/oracle-forms-mcp/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/aoreshkov/oracle-forms-mcp/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/aoreshkov/oracle-forms-mcp/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/aoreshkov/oracle-forms-mcp/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/aoreshkov/oracle-forms-mcp/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/aoreshkov/oracle-forms-mcp/compare/v0.17.0...v0.18.0
