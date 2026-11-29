@@ -145,3 +145,28 @@ and the 2026-07-28 spec revision drops sessions altogether. All state lives in `
 cache and the annotation store, keyed by module or element; paging is opaque cursors/offsets. The
 only session-bound features — `list_changed` notifications and the log forwarder — stay isolated in
 `ModuleIndexResources` and `Logging.kt`.
+
+## Both protocol revisions
+
+**2025-11-25 is the SDK's; 2026-07-28 is kt-mcpx's bridge, on the same endpoints.** Over HTTP,
+`dualEra` shares `/mcp` with `mcpStreamableHttp` and takes only modern POSTs (by header). Being on
+the same path is what puts them behind the SDK's Host/Origin check, which sits on the path node, so
+never mount it elsewhere. Over stdio, `serveDualEraStdio` replaces `StdioServerTransport` and routes
+line by line. One `ModernBridge`, built by `modernBridge()` in `McpServerFactory` and carried on
+`McpServerHandle`, serves both transports. Tool, resource and prompt code knows nothing of either
+revision.
+
+- **Each modern request is its own short-lived SDK session**, and a `subscriptions/listen` stream
+  keeps one more open. They show up in `server.sessions`, so anything that broadcasts to every
+  session skips `isKtMcpxSession` (the CLAUDE.md invariant). The log forwarder does
+  (`forwardToLegacySessions`). Modern clients get no forwarded logs at all: the bridge passes on
+  only log messages a request's own handler sent, and the forwarder's lines belong to no request.
+- **`list_changed` reaches modern clients only on `subscriptions/listen`.** The SDK broadcasts it to
+  the bridge's listener session like any other. A client that doesn't listen has only the caching
+  hints, so they follow what each list contains (`modernBridge()`): an hour for the lists fixed at
+  startup, zero for `resources/list` and `resources/read`, all private. A new runtime-changing list
+  gets a zero TTL too.
+- **Progress needs nothing.** A modern session serves exactly one request, so `notification()` from
+  a handler lands on that request's stream.
+- **kt-mcpx and the SDK move together** (one SDK minor per kt-mcpx minor; Renovate groups them).
+  Tasks stay out until kt-mcpx supports them.

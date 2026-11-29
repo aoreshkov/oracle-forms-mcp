@@ -27,3 +27,6 @@ CLAUDE.local.md
 .DS_Store
 Thumbs.db
 captures/
+
+# The conformance suite, installed by CI from .github/conformance/package-lock.json
+node_modules/

@@ -30,6 +30,22 @@ What happens between a module on disk and a tool result. For the list of tools, 
    kept in a **separate** store — not the derived index — so it survives re-fetching, and the read
    tools surface it inline. An annotation made before a source change is flagged, never dropped.
 
+## Protocol revisions
+
+The server speaks MCP 2025-11-25 and 2026-07-28 on the same endpoint, and the client decides
+which. The tools, resources and prompt are the same in both. What differs:
+
+- **New modules in `resources/list`.** A fetch adds the module's index resource. A 2025-11-25
+  client hears `notifications/resources/list_changed` in its session. A 2026-07-28 client hears it
+  on a `subscriptions/listen` stream if it opens one. Either way, `resources/list` and
+  `resources/read` are never cached (`ttlMs: 0`), so the next list shows the module.
+- **Caching hints.** 2026-07-28 results carry `ttlMs`/`cacheScope`: one hour for `server/discover`,
+  `tools/list`, `prompts/list` and `resources/templates/list`, which are fixed while the server
+  runs. All are `private`, since they depend on your forms directory.
+- **Log messages.** The server's own log lines go to stderr and, as `notifications/message`, to
+  2025-11-25 clients. 2026-07-28 deprecates logging and allows a log message only on the request
+  that asked for it, so those clients get none. Read stderr instead.
+
 ## Cache
 
 `%LOCALAPPDATA%\oracle-forms-mcp` (Windows), `~/Library/Caches/oracle-forms-mcp` (macOS),

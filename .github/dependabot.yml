@@ -1,6 +1,6 @@
 version: 2
 # Ecosystem ownership is split with renovate.json to avoid competing PRs:
-# Dependabot owns docker + github-actions; Renovate owns gradle + gradle-wrapper.
+# Dependabot owns docker + github-actions + npm; Renovate owns gradle + gradle-wrapper.
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -13,6 +13,13 @@ updates:
       codeql-action:
         patterns:
           - "github/codeql-action*"
+
+  # The MCP conformance suite CI runs (.github/conformance/package-lock.json). It is on an alpha
+  # dist-tag, so an update can add scenarios: re-check the baselines in the same PR.
+  - package-ecosystem: npm
+    directory: /.github/conformance
+    schedule:
+      interval: weekly
 
   # Keeps the digest-pinned eclipse-temurin base image fresh (JRE CVE patches).
   - package-ecosystem: docker

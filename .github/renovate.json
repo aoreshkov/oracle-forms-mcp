@@ -12,8 +12,8 @@
   "prConcurrentLimit": 5,
   "packageRules": [
     {
-      "description": "Highlight MCP SDK bumps — the protocol dependency that matters most here.",
-      "matchPackageNames": ["io.modelcontextprotocol:kotlin-sdk{/,}**"],
+      "description": "Highlight MCP SDK bumps — the protocol dependency that matters most here. kt-mcpx rides along: each of its minors is built against exactly one SDK minor, so the two can only move together.",
+      "matchPackageNames": ["io.modelcontextprotocol:kotlin-sdk{/,}**", "app.oreshkov.ktmcpx:{/,}**"],
       "groupName": "MCP Kotlin SDK",
       "labels": ["dependencies", "mcp-sdk"],
       "addLabels": ["needs-review"]

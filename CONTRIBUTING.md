@@ -72,6 +72,22 @@ you invest time.
   ./gradlew :server:test "-Pgolden.update=true"
   ```
 
+- **Protocol or transport changes: run the MCP conformance suite.** CI runs the official suite
+  against `/mcp` for both revisions the server speaks, 2026-07-28 and 2025-11-25. Each run must match
+  its baseline in `.github/conformance/`, which lists every expected failure with its reason. A new
+  failure fails the run, and so does a listed one that starts passing, so take an entry out when it
+  starts passing. To run it locally, with Node on `PATH`:
+
+  ```sh
+  ./gradlew :server:installDist
+  npm ci --prefix .github/conformance --ignore-scripts
+  server/build/install/server/bin/server --forms-dir sample-forms --transport http --port 3000 &
+  .github/conformance/node_modules/.bin/conformance server --url http://127.0.0.1:3000/mcp \
+    --requirements 2026-07-28 --expected-failures .github/conformance/baseline-2026-07-28.yml
+  .github/conformance/node_modules/.bin/conformance server --url http://127.0.0.1:3000/mcp \
+    --requirements 2025-11-25 --expected-failures .github/conformance/baseline-2025-11-25.yml
+  ```
+
 ## Pull requests
 
 1. Fork, create a topic branch from `main`.
