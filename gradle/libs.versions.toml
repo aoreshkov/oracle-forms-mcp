@@ -8,10 +8,10 @@ kover = "0.9.11"
 # Third-party
 mcp-kotlin-sdk = "0.16.0"
 # Serves MCP 2026-07-28 beside the SDK's legacy transports. Each kt-mcpx minor is built against exactly
-# one SDK minor (0.2 ↔ 0.16), so the two move together — Renovate groups them. 0.2.0 is built with
-# Kotlin 2.4.21, like cli-kit below, and pulls in Ktor 3.6.1 and kotlinx-serialization 1.13.0, which
-# the pins here are kept at or above so the build states what it runs.
-kt-mcpx = "0.2.0"
+# one SDK minor (0.3 ↔ 0.16), so the two move together — Renovate groups them. 0.3.0 is built with
+# Kotlin 2.4.21, like cli-kit below, and since 0.3 depends on exactly what the SDK brings (Ktor 3.5.2,
+# kotlinx-serialization 1.11.0): the Ktor and serialization pins below lead it on their own grounds.
+kt-mcpx = "0.3.0"
 ktor = "3.6.2"
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
@@ -35,6 +35,8 @@ kover-gradle-plugin = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", ve
 mcp-kotlin-sdk = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcp-kotlin-sdk" }
 kt-mcpx-ktor = { module = "app.oreshkov.ktmcpx:kt-mcpx-ktor", version.ref = "kt-mcpx" }
 kt-mcpx-stdio = { module = "app.oreshkov.ktmcpx:kt-mcpx-stdio", version.ref = "kt-mcpx" }
+# The 2026-07-28 Tasks extension, on the same bridge: fetch_module's conversion runs on as a task.
+kt-mcpx-tasks = { module = "app.oreshkov.ktmcpx:kt-mcpx-tasks", version.ref = "kt-mcpx" }
 kt-mcpx-testing = { module = "app.oreshkov.ktmcpx:kt-mcpx-testing", version.ref = "kt-mcpx" }
 
 # Ktor (server-side only — this project fetches nothing over the network)

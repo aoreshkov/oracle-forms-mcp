@@ -5,8 +5,10 @@ import io.modelcontextprotocol.kotlin.sdk.server.ClientConnection
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.TaskSupport
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
+import io.modelcontextprotocol.kotlin.sdk.types.ToolExecution
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -38,6 +40,13 @@ import kotlinx.serialization.json.contentOrNull
  * [example] is one literal call, appended to the description and repeated in an argument error:
  * MCP's `Tool` has no `input_examples` member, and one worked call removes retries that a list of
  * argument names does not.
+ *
+ * [taskSupport] lets a 2026-07-28 client that declares the Tasks extension get a task for a call that
+ * outlives the bridge's creation window, instead of holding the request open (kt-mcpx-tasks reads it
+ * off the SDK's `Tool.execution`). Only `Optional`, and only for a tool whose calls can take seconds:
+ * a client that does not declare the extension, and every legacy client, still gets the plain result.
+ * Legacy clients see the hint in `tools/list` too, but the server declares no `tasks` capability, so
+ * 2025-11-25 forbids them to act on it.
  */
 internal fun Server.addCheckedTool(
     name: String,
@@ -48,6 +57,7 @@ internal fun Server.addCheckedTool(
     toolAnnotations: ToolAnnotations,
     meta: JsonObject? = null,
     example: String? = null,
+    taskSupport: TaskSupport? = null,
     handler: suspend ClientConnection.(CallToolRequest) -> CallToolResult,
 ) {
     addTool(
@@ -57,6 +67,7 @@ internal fun Server.addCheckedTool(
         title = title,
         outputSchema = outputSchema,
         toolAnnotations = toolAnnotations,
+        execution = taskSupport?.let { ToolExecution(taskSupport = it) },
         meta = meta,
     ) { request ->
         val args = request.args()

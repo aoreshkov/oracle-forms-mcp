@@ -100,9 +100,12 @@ import kotlin.io.path.useLines
 import kotlin.streams.asSequence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.PairSerializer
@@ -426,18 +429,18 @@ class FormsService(
         // In a shared directory the rename belongs inside the lock: until it lands, the output sits
         // under whatever name the converter chose, which the next module's run may write again.
         val textForm =
-            if (convertedDir == null) convert(key, scanned)
-            else sharedOutputLock.withLock { canonicalizeConverted(key, convert(key, scanned)) }
+            if (convertedDir == null) dropEntryIfCancelled(key) { convert(key, scanned) }
+            else sharedOutputLock.withLock {
+                dropEntryIfCancelled(key) { canonicalizeConverted(key, convert(key, scanned)) }
+            }
         onProgress(FetchProgress(2, FETCH_STEPS, "Parsing $key"))
-        // Parsing a large form is CPU-bound; keep it off the caller's dispatcher.
-        val parsed = withContext(Dispatchers.Default) { parser.parse(key, textForm.toString(), moduleDir) }
-        onProgress(FetchProgress(3, FETCH_STEPS, "Caching the index of $key"))
         // Cached even when the source moved on: this run has already rewritten the entry's
         // sidecars, so the previous index no longer describes them — and a save that reverted the
         // file would make it look current. This one carries the pre-conversion fingerprint, so it
         // reads as stale against whatever the file is now.
-        val index = parsed.stamped(source, fingerprint)
-        cache.putIndex(index)
+        val index = parseAndCache(key, textForm, moduleDir, source, fingerprint) {
+            onProgress(FetchProgress(3, FETCH_STEPS, "Caching the index of $key"))
+        }
         if (!withContext(Dispatchers.IO) { Fingerprints.matches(fingerprint, source) }) {
             throw IllegalStateException(
                 "$source changed on disk while $key was being fetched, so what was indexed cannot " +
@@ -480,12 +483,53 @@ class FormsService(
         }
         onProgress(FetchProgress(1, REINDEX_STEPS, "Re-parsing $key (converted file reused)"))
         val moduleDir = cache.moduleDir(key)
-        val parsed = withContext(Dispatchers.Default) { parser.parse(key, converted.toString(), moduleDir) }
-        onProgress(FetchProgress(2, REINDEX_STEPS, "Caching the index of $key"))
-        val index = parsed.stamped(source, fingerprint)
-        cache.putIndex(index)
+        val index = parseAndCache(key, converted, moduleDir, source, fingerprint) {
+            onProgress(FetchProgress(2, REINDEX_STEPS, "Caching the index of $key"))
+        }
         return index.summary(fromCache = false)
     }
+
+    /**
+     * Parses [textForm] into [moduleDir] and caches the index, as one step that cancellation cannot
+     * split. The parse rewrites the entry's PL/SQL sidecars, so from its first write until
+     * [ModuleCache.putIndex] the index on disk no longer describes them, yet still matches the
+     * source's fingerprint and reads as current. A cancelled call (`notifications/cancelled`,
+     * `tasks/cancel`, a task's TTL, the bridge closing at shutdown) therefore waits for the parse to
+     * finish rather than leave that pair behind; the conversion it follows was the long part.
+     *
+     * [beforeCaching] reports progress between the two, and is skipped once the call is cancelled.
+     */
+    private suspend fun parseAndCache(
+        key: ModuleKey,
+        textForm: Path,
+        moduleDir: String,
+        source: Path,
+        fingerprint: ModuleFingerprint,
+        beforeCaching: suspend () -> Unit,
+    ): ModuleIndex {
+        val caller = currentCoroutineContext().job
+        return withContext(NonCancellable) {
+            // Parsing a large form is CPU-bound; keep it off the caller's dispatcher.
+            val parsed = withContext(Dispatchers.Default) { parser.parse(key, textForm.toString(), moduleDir) }
+            if (caller.isActive) beforeCaching()
+            parsed.stamped(source, fingerprint).also { cache.putIndex(it) }
+        }
+    }
+
+    /**
+     * Runs a conversion into [key]'s entry, and drops the entry if the conversion is cancelled. A
+     * converter that writes its output in place (`frmcmp_batch`'s `.pld`, a `--convert-command`)
+     * may have left part of a new text form under the old index, which still matches the source's
+     * fingerprint and would serve line ranges into it. Without an entry the module reads as not
+     * cached, and the next `fetch_module` converts it again.
+     */
+    private suspend fun <T> dropEntryIfCancelled(key: ModuleKey, conversion: suspend () -> T): T =
+        try {
+            conversion()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { cache.clear(key) }
+            throw e
+        }
 
     /**
      * The cache contract stamped onto a freshly parsed index: the file staleness is judged against,

@@ -38,6 +38,7 @@ import app.oreshkov.oracleformsmcp.server.tools.registerSearchSourceTool
 import app.oreshkov.oracleformsmcp.server.tools.refuseTools
 import app.oreshkov.ktmcpx.CacheableMethod
 import app.oreshkov.ktmcpx.ModernBridge
+import app.oreshkov.ktmcpx.tasks.installTasks
 import co.touchlab.kermit.Logger
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
@@ -48,11 +49,13 @@ import java.io.Closeable
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 const val SERVER_NAME: String = "oracle-forms-mcp"
 
@@ -160,7 +163,7 @@ data class ServerConfig(
 /**
  * A configured MCP [server] plus the core collaborators it was built from. [bridge] serves the
  * 2026-07-28 revision for both transports, so they share one configuration. The [service] and
- * [cache] are exposed for embedders and tests; [close] stops the log forwarder.
+ * [cache] are exposed for embedders and tests; [close] closes the bridge and stops the log forwarder.
  */
 class McpServerHandle(
     val server: Server,
@@ -174,6 +177,11 @@ class McpServerHandle(
         // What the session's failed calls were, in one line: the metric that says which tool's
         // description or error text needs work (see ToolErrorTally).
         ToolErrorTally.summary()?.let { summary -> Logger.withTag("ToolErrors").i { summary } }
+        // Both transports close the bridge themselves (HTTP at shutdown, stdio at EOF), and closing
+        // again does nothing. This covers whoever else ends the handle (an embedder, a test, an HTTP
+        // port that failed to bind): a task still running would hold its module's fetch lock and
+        // keep converting for a server that is gone. Closing cancels running tasks without waiting.
+        runBlocking { bridge.close() }
         logForwarderScope.cancel()
         routeKermitToSlf4j() // drop the forwarder writer for the closed server
     }
@@ -259,7 +267,7 @@ object McpServerFactory {
 
         return McpServerHandle(
             server = server,
-            bridge = modernBridge(server),
+            bridge = modernBridge(server, taskTtlFor(config.conversionTimeout)),
             service = service,
             cache = cache,
             annotationStore = annotationStore,
@@ -284,16 +292,52 @@ internal val FIXED_LIST_TTL: Duration = 1.hours
  *   hears `list_changed`, but one that doesn't has only the TTL to go by.
  * - `resources/read`: zero. Index and annotation resources change with every re-fetch and write.
  *
- * The bridge's own concurrency caps (1,000 requests, 100 listen streams) stay at their defaults.
+ * It also serves the Tasks extension (`io.modelcontextprotocol/tasks`), which `server/discover` then
+ * advertises. Only a tool registered with `taskSupport` takes part — `fetch_module` — and only for a
+ * client that declares the extension; see [TASK_CREATION_WINDOW] and [taskTtlFor]. Tasks live in memory
+ * and nothing binds them to a caller: the transport has no authentication to name one, so the task
+ * id (128 random bits) is the credential, as every tool already is to whoever reaches the port.
+ *
+ * The bridge's own concurrency caps (1,000 requests, 100 listen streams, 1,000 tasks) stay at their
+ * defaults.
  */
-internal fun modernBridge(server: Server): ModernBridge = ModernBridge(server) {
+internal fun modernBridge(server: Server, taskTtl: Duration = MIN_TASK_TTL): ModernBridge = ModernBridge(server) {
     cache(CacheableMethod.ServerDiscover, ttl = FIXED_LIST_TTL)
     cache(CacheableMethod.ToolsList, ttl = FIXED_LIST_TTL)
     cache(CacheableMethod.PromptsList, ttl = FIXED_LIST_TTL)
     cache(CacheableMethod.ResourcesTemplatesList, ttl = FIXED_LIST_TTL)
     cache(CacheableMethod.ResourcesList, ttl = Duration.ZERO)
     cache(CacheableMethod.ResourcesRead, ttl = Duration.ZERO)
+    installTasks {
+        creationWindow = TASK_CREATION_WINDOW
+        ttl = taskTtl
+    }
 }
+
+/**
+ * How long a task-supporting call runs before a client that declared the Tasks extension gets a task
+ * instead of the result. kt-mcpx's default, stated so a change of it shows up as a diff: a cached
+ * `fetch_module` answers in milliseconds and stays a plain result; a conversion takes seconds.
+ */
+internal val TASK_CREATION_WINDOW: Duration = 250.milliseconds
+
+/** The shortest task TTL: kt-mcpx's default, and what the default `--conversion-timeout` gets. */
+internal val MIN_TASK_TTL: Duration = 1.hours
+
+/**
+ * How many conversion timeouts a task outlives. A fetch runs one converter process, bounded by
+ * `--conversion-timeout`, but may first wait on its module's fetch lock or on `sharedOutputLock`
+ * behind other conversions; the margin covers a few of those plus the parse.
+ */
+private const val TASK_TTL_PER_CONVERSION_TIMEOUT = 4
+
+/**
+ * How long a task stays readable after it is created; one still running then is cancelled, and its
+ * result is lost. [MIN_TASK_TTL], or [TASK_TTL_PER_CONVERSION_TIMEOUT] times [conversionTimeout] when
+ * that is longer: the option goes up to an hour, which a fixed hour would cut short.
+ */
+internal fun taskTtlFor(conversionTimeout: Duration): Duration =
+    maxOf(MIN_TASK_TTL, conversionTimeout * TASK_TTL_PER_CONVERSION_TIMEOUT)
 
 /**
  * Registers every tool the server offers. One list, shared by [McpServerFactory] and the tests that

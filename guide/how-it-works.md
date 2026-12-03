@@ -42,6 +42,12 @@ which. The tools, resources and prompt are the same in both. What differs:
 - **Caching hints.** 2026-07-28 results carry `ttlMs`/`cacheScope`: one hour for `server/discover`,
   `tools/list`, `prompts/list` and `resources/templates/list`, which are fixed while the server
   runs. All are `private`, since they depend on your forms directory.
+- **Long conversions as tasks.** A 2026-07-28 client that declares the Tasks extension gets a task
+  from a `fetch_module` that takes longer than 250 ms, instead of an open request. `tasks/get` shows
+  the conversion step as the task's `statusMessage` and the summary once it ends, and `tasks/cancel`
+  stops the conversion. A task lasts an hour, or four times `--conversion-timeout` when that is
+  longer, and is lost if the server restarts. Other clients wait
+  for the result, with progress if they asked for it.
 - **Log messages.** The server's own log lines go to stderr and, as `notifications/message`, to
   2025-11-25 clients. 2026-07-28 deprecates logging and allows a log message only on the request
   that asked for it, so those clients get none. Read stderr instead.

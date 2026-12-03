@@ -8,6 +8,7 @@ dependencies {
     implementation(libs.mcp.kotlin.sdk)
     implementation(libs.kt.mcpx.ktor)
     implementation(libs.kt.mcpx.stdio)
+    implementation(libs.kt.mcpx.tasks)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.server.core)

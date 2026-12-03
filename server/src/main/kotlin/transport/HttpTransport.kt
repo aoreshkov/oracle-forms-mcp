@@ -40,7 +40,7 @@ private val LOCALHOST_HOSTS = listOf("localhost", "127.0.0.1", "[::1]")
  */
 private val LOCALHOST_ORIGINS = listOf("http://localhost", "http://127.0.0.1", "http://[::1]")
 
-/** Keep-alive cadence for idle SSE streams; see the note in [runHttpServer]. */
+/** Keep-alive cadence for idle SSE streams, of both revisions; see the note in [httpEngine]. */
 private val SSE_HEARTBEAT_PERIOD = 30.seconds
 
 /**
@@ -76,8 +76,8 @@ private const val MAX_SESSIONS = 10_000
  * `--conversion-timeout` (120 s by default), and waiting that out would turn every restart into a
  * two-minute hang — for nothing, since a container runtime sends SIGKILL long before then
  * (Docker's default grace is 10 s, which is what [SHUTDOWN_TIMEOUT] matches). Such a call is cut,
- * and that is safe to do: `OnDiskModuleCache.putIndex` writes-then-renames, so a conversion killed
- * partway leaves no half-written entry behind — the module simply stays unfetched.
+ * and that is safe to do: a fetch cancelled while converting drops the module's cache entry, so the
+ * module simply reads as not cached, and `OnDiskModuleCache.putIndex` writes-then-renames.
  */
 private val SHUTDOWN_GRACE: Duration = 3.seconds
 private val SHUTDOWN_TIMEOUT: Duration = 10.seconds
@@ -162,6 +162,8 @@ fun runHttpServer(
         log.i { "Shutting down: draining in-flight calls for up to $SHUTDOWN_GRACE" }
         // Ends open subscriptions/listen streams with their final result first. They never finish
         // on their own, so the engine would otherwise hold them for the whole grace and then cut them.
+        // It also cancels running tasks (a conversion is cut either way, see SHUTDOWN_GRACE), and
+        // calls still in their request answer without becoming one.
         runBlocking { bridge.close() }
         engine.stopGracefully()
     }
@@ -206,7 +208,16 @@ internal fun httpEngine(
         maxSessions = maxSessions,
     ) { server }
     routing {
-        dualEra(MCP_PATH, maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE) { bridge }
+        dualEra(
+            MCP_PATH,
+            maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE,
+            // The same cadence as the legacy streams above, for the same conversion: an answer that
+            // has sent nothing for this long gets a keep-alive line, and switches to SSE to carry it.
+            // An idle subscriptions/listen stream is kept up the same way.
+            keepAlive = SSE_HEARTBEAT_PERIOD,
+            // No caller: the transport has no authentication to name one, so tasks are bound to
+            // their 128-bit id alone (see modernBridge).
+        ) { bridge }
     }
 }
 
