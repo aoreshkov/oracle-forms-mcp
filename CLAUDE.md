@@ -16,8 +16,9 @@ touched: `core.md`, `server.md`, `conversion.md`, `plugin.md`, `distribution.md`
 - `server/` — JVM MCP app. `FormsService` is the single logic layer; tool files in `tools/` are
   declarative adapters (parse args → service call → `toolResult(dto)`). Transports in `transport/`,
   resources and prompts in their packages, composition root `McpServerFactory`. `transport/` serves
-  MCP 2026-07-28 through kt-mcpx (`dualEra` / `serveDualEraStdio`) beside the SDK's 2025-11-25
-  transports; remove kt-mcpx when the SDK serves both revisions.
+  MCP 2026-07-28 through kt-mcpx (`dualEra` / `serveDualEraStdio`, with the Tasks extension for
+  `fetch_module`) beside the SDK's 2025-11-25 transports; remove kt-mcpx when the SDK serves both
+  revisions.
 - `build-logic/` — convention plugins `kmp-library` (toolchain 25, explicitApi, kover, KGP ABI
   validation) and `jvm-application`.
 - `plugins/oracle-forms/` + `.claude-plugin/marketplace.json` — the Claude Code plugin channel,

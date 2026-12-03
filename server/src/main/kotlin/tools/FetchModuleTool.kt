@@ -9,6 +9,7 @@ import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.ProgressNotification
 import io.modelcontextprotocol.kotlin.sdk.types.ProgressNotificationParams
 import io.modelcontextprotocol.kotlin.sdk.types.ProgressToken
+import io.modelcontextprotocol.kotlin.sdk.types.TaskSupport
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 
 fun Server.registerFetchModuleTool(
@@ -50,11 +51,15 @@ fun Server.registerFetchModuleTool(
             idempotentHint = true,
             openWorldHint = false,
         ),
+        // A conversion can hold the call for --conversion-timeout (120 s by default). A cached module
+        // answers well inside the creation window, so only a real conversion becomes a task.
+        taskSupport = TaskSupport.Optional,
     ) { request ->
         guarded {
             val args = request.args()
             val key = service.resolveModule(args.moduleArg())
-            // Clients opt into notifications/progress by sending a progressToken in _meta.
+            // Clients opt into notifications/progress by sending a progressToken in _meta. On a task the
+            // bridge supplies one when the client did not, and each frame becomes its statusMessage.
             val progressToken = request.params.meta?.progressToken
             val summary = service.fetchModule(key, force = args.booleanArg("force") ?: false) { progress ->
                 progressToken?.let { sendFetchProgress(it, progress) }

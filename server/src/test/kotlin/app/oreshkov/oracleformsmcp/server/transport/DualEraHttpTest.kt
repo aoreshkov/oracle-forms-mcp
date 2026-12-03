@@ -138,6 +138,10 @@ class DualEraHttpTest {
      * Claude Code's own modern requests, as captured: its `_meta` (a progress token,
      * `claudecode/toolUseId`) and headers. The capture called a fixture tool this server lacks, so its
      * `tools/call` is pointed at `list_modules`, with `Mcp-Name` to match.
+     *
+     * 2.1.333 ran against a server with the Tasks extension, as this one is: it declares the extension
+     * on every request but `tools/call`. Its `subscriptions/listen` stream never ends on its own, and
+     * is covered by its own test above, so it is skipped here.
      */
     @Test
     fun `Claude Code's captured modern requests are answered`() {
@@ -145,9 +149,11 @@ class DualEraHttpTest {
             serving(fixture) { port ->
                 cioClient().use { http ->
                     val client = modernHttpClient(http, port)
-                    CapturedTraffic.CLAUDE_CODE_2_1_331_MODERN.forEach { exchange ->
+                    val captured = CapturedTraffic.CLAUDE_CODE_2_1_331_MODERN + CapturedTraffic.CLAUDE_CODE_2_1_333_MODERN
+                    captured.forEach { exchange ->
                         val body = exchange.request.body.jsonObject
                         val method = body.getValue("method").jsonPrimitive.content
+                        if (method == "subscriptions/listen") return@forEach
                         val retargeted = if (method == "tools/call") retargetToListModules(body) else body
                         val headers = exchange.request.headers
                             .filterKeys { it !in setOf("host", "content-length", "connection") }

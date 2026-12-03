@@ -168,5 +168,15 @@ revision.
   gets a zero TTL too.
 - **Progress needs nothing.** A modern session serves exactly one request, so `notification()` from
   a handler lands on that request's stream.
+- **Tasks are for calls that take seconds, and only `Optional`.** `modernBridge()` installs the
+  Tasks extension (kt-mcpx-tasks); a tool takes part through `addCheckedTool(taskSupport = …)`,
+  which sets the SDK's `Tool.execution`. Only `fetch_module` does: a conversion can hold its call
+  for `--conversion-timeout`, while every read answers in milliseconds and would only gain a poll
+  round. Never `Required` — Claude Code in headless mode declares the extension on everything but
+  `tools/call`, so it would get -32021. A task's handler runs on in a session that outlives the
+  request (still in `server.sessions`), its progress becomes the task's `statusMessage`, and
+  `bridge.close()` cancels it — at shutdown on HTTP, at stdin EOF on stdio — so a task handler must
+  be cancellable without leaving half-written state, as `fetch_module` is. No `caller` is passed
+  to `dualEra`: there is no authentication to name one, so the task id is the credential.
 - **kt-mcpx and the SDK move together** (one SDK minor per kt-mcpx minor; Renovate groups them).
-  Tasks stay out until kt-mcpx supports them.
+  `dualEra(keepAlive = …)` matches the legacy route's SSE heartbeat (`SSE_HEARTBEAT_PERIOD`).

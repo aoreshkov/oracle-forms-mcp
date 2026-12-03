@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A long `fetch_module` runs on as a task for 2026-07-28 clients.** The server serves the Tasks
+  extension (`io.modelcontextprotocol/tasks`), and `fetch_module` supports it as optional. A client
+  that declares the extension gets a task when a conversion takes longer than 250 ms; it polls
+  `tasks/get`, which shows the conversion step as the task's `statusMessage`, or cancels the
+  conversion with `tasks/cancel`. A cached module still answers at once. Clients that don't declare
+  the extension, and every 2025-11-25 client, get the result as before. A task lasts an hour, or
+  four times `--conversion-timeout` when that is longer.
+
+### Fixed
+- **A cancelled `fetch_module` no longer leaves an index that disagrees with its files.** Cancelled
+  while parsing, a fetch used to stop after rewriting the PL/SQL files but before caching the new
+  index, so the old index, which still matched the module, served line ranges into the new files.
+  Cancelled while converting a `.pll` or with `--convert-command`, it could leave part of a new text
+  form under the old index. Now a fetch finishes its parse once it has started, and a fetch
+  cancelled during conversion drops the module's cache entry, so the next `fetch_module` converts
+  it again.
+
+### Changed
+- **kt-mcpx 0.3.0.** Over HTTP, a 2026-07-28 answer that sends nothing for 30 s gets a keep-alive line,
+  as the 2025-11-25 streams already did, so a long conversion and an idle `subscriptions/listen` stream
+  outlive proxy and client idle timeouts.
+
 ## [0.21.0] - 2026-11-29
 
 ### Added

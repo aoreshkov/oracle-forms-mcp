@@ -48,7 +48,8 @@ server:
   - input-required-result-capability-check
 
 # Run but never scored, so not listed (the baseline check ignores them):
-# - tasks-* (extension): kt-mcpx 0.2 does not serve the tasks extension, and no tool here needs it.
+# - tasks-* (extension): served since kt-mcpx 0.3 (fetch_module supports tasks), but the scenarios
+#   call the suite's fixture tools. ModernTasksTest covers a task on fetch_module.
 # - json-schema-2020-12 (pending): calls a fixture tool; the SDK's ToolSchema could not carry its
 #   input schema anyway.
 # - http-custom-header-server-validation (pending): calls fixture tools annotated with x-mcp-header.
