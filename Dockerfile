@@ -10,7 +10,7 @@
 # text (`*_fmb.xml`/`*_mmb.xml`/`*_olb.xml`/`*.pld`) sitting next to the modules in
 # the mounted forms dir. For live .fmb/.pll conversion, run the server on a host
 # that has an Oracle Forms installation (ORACLE_HOME set) instead.
-FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 
 LABEL org.opencontainers.image.source="https://github.com/aoreshkov/oracle-forms-mcp" \
       org.opencontainers.image.licenses="Apache-2.0" \
