@@ -4,9 +4,13 @@
 #
 # A failing scenario that is not listed here fails CI, and so does a listed one that starts passing.
 server:
-  # Call a fixture tool the suite expects (test_image_content, test_audio_content,
-  # test_embedded_resource, test_multiple_content_types, test_tool_with_logging,
+  # Call a fixture tool the suite expects (test_simple_text, test_error_handling, test_image_content,
+  # test_audio_content, test_embedded_resource, test_multiple_content_types, test_tool_with_logging,
   # test_tool_with_progress, test_sampling, test_elicitation, and the two SEP elicitation tools).
+  # simple-text and error passed by accident until SDK 0.17: an unknown tool came back as an isError
+  # result; it is now -32602, as the spec has it.
+  - tools-call-simple-text
+  - tools-call-error
   - tools-call-image
   - tools-call-audio
   - tools-call-embedded-resource

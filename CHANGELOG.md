@@ -26,9 +26,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again.
 
 ### Changed
-- **kt-mcpx 0.3.0.** Over HTTP, a 2026-07-28 answer that sends nothing for 30 s gets a keep-alive line,
-  as the 2025-11-25 streams already did, so a long conversion and an idle `subscriptions/listen` stream
-  outlive proxy and client idle timeouts.
+- **kt-mcpx 0.4.0 and MCP Kotlin SDK 0.17.0** (from kt-mcpx 0.2.0 and SDK 0.16.0).
+  - Over HTTP, a 2026-07-28 answer that sends nothing for 30 s gets a keep-alive line, as the
+    2025-11-25 streams already did, so a long conversion and an idle `subscriptions/listen` stream
+    outlive proxy and client idle timeouts.
+  - A `tools/call` for a tool the server does not have is now a JSON-RPC error (-32602), on both
+    revisions, rather than a result with `isError: true`. A failure inside a tool is still an
+    `isError` result. A `resources/read` for an unknown URI answers -32602 too, where it was -32002.
+  - A client that stops reading a `subscriptions/listen` stream no longer grows the server's memory:
+    the stream ends after 1024 unread notifications, and the client listens again.
+  - On stdio, stopping the server no longer waits for the client's next line before it cancels
+    running tasks, and a failure while serving one 2026-07-28 request answers that request with an
+    error instead of ending the session.
 
 ## [0.21.0] - 2026-11-29
 

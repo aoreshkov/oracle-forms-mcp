@@ -5,9 +5,13 @@
 # ("stale baseline"). This server registers its own tools, not the suite's `test_*` fixtures, so most
 # entries are scenarios that call a fixture tool, prompt or `test://` resource and find none.
 server:
-  # Call a fixture tool (test_image_content, test_audio_content, test_embedded_resource,
-  # test_multiple_content_types, test_tool_with_progress). Progress itself is covered by
-  # DualEraHttpTest and DualEraStdioTest on fetch_module.
+  # Call a fixture tool (test_simple_text, test_error_handling, test_image_content,
+  # test_audio_content, test_embedded_resource, test_multiple_content_types,
+  # test_tool_with_progress). Progress itself is covered by DualEraHttpTest and DualEraStdioTest on
+  # fetch_module. simple-text and error passed by accident until SDK 0.17: an unknown tool came back
+  # as an isError result; it is now -32602, as the spec has it.
+  - tools-call-simple-text
+  - tools-call-error
   - tools-call-image
   - tools-call-audio
   - tools-call-embedded-resource
@@ -33,9 +37,12 @@ server:
   - server-stateless
 
   # MRTR: each scenario calls a fixture tool that asks the client something. No tool here asks the
-  # client anything; the scenarios that need no fixture pass. missing-input-response only warns
-  # (the call completes instead of asking again), but a warning counts against the baseline.
+  # client anything; the scenarios that need no fixture pass. missing-input-response and
+  # ignore-extra-params only warn, but a warning counts against the baseline: the first because the
+  # call completes instead of asking again, the second because the unknown fixture tool is a
+  # JSON-RPC error since SDK 0.17, which the check reads as rejecting its extra params.
   - input-required-result-missing-input-response
+  - input-required-result-ignore-extra-params
   - input-required-result-basic-elicitation
   - input-required-result-basic-sampling
   - input-required-result-basic-list-roots
