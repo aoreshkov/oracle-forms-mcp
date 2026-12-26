@@ -6,12 +6,12 @@ kover = "0.9.11"
 # the standalone binary-compatibility-validator plugin has been dropped.
 
 # Third-party
-mcp-kotlin-sdk = "0.16.0"
+mcp-kotlin-sdk = "0.17.0"
 # Serves MCP 2026-07-28 beside the SDK's legacy transports. Each kt-mcpx minor is built against exactly
-# one SDK minor (0.3 ↔ 0.16), so the two move together — Renovate groups them. 0.3.0 is built with
-# Kotlin 2.4.21, like cli-kit below, and since 0.3 depends on exactly what the SDK brings (Ktor 3.5.2,
-# kotlinx-serialization 1.11.0): the Ktor and serialization pins below lead it on their own grounds.
-kt-mcpx = "0.3.0"
+# one SDK minor (0.4 ↔ 0.17), so the two move together — Renovate groups them. 0.4.0 is built with
+# Kotlin 2.4.21, like cli-kit below, and depends on exactly what the SDK brings (Ktor 3.6.1,
+# kotlinx-serialization 1.12.0): the Ktor and serialization pins below lead it on their own grounds.
+kt-mcpx = "0.4.0"
 ktor = "3.6.2"
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
@@ -41,7 +41,7 @@ kt-mcpx-testing = { module = "app.oreshkov.ktmcpx:kt-mcpx-testing", version.ref 
 
 # Ktor (server-side only — this project fetches nothing over the network)
 #
-# This pin deliberately leads the MCP SDK's own transitive Ktor (0.16.0 resolves 3.5.2), so the
+# This pin deliberately leads the MCP SDK's own transitive Ktor (0.17.0 resolves 3.6.1), so the
 # bump here upgrades the SDK's ktor-server-{core,sse,websockets,content-negotiation} too. Kept
 # ahead for the CIO server fixes the HTTP transport sits on: KTOR-9704 (UTF-8 text responses were
 # 5-7x slow), KTOR-9761 (handler leak when an idle timeout cancels a claimed response) and
